@@ -37,13 +37,14 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-acquisition",
  "hearthsound-plugin-artwork",
  "hearthsound-plugin-bindings",
  "hearthsound-plugin-catalog-artwork",
+ "hearthsound-plugin-catalog-metadata-artwork",
  "hearthsound-plugin-metadata",
  "hearthsound-plugin-metadata-artwork",
  "hearthsound-plugin-process-acquisition",
@@ -56,8 +57,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-acquisition"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -65,8 +66,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-artwork"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -74,16 +75,25 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-bindings"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "wit-bindgen",
 ]
 
 [[package]]
 name = "hearthsound-plugin-catalog-artwork"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
+dependencies = [
+ "hearthsound-plugin-bindings",
+ "wit-bindgen",
+]
+
+[[package]]
+name = "hearthsound-plugin-catalog-metadata-artwork"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -91,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-listenbrainz"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hearthsound-plugin",
  "serde",
@@ -100,8 +110,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-metadata"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -109,8 +119,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-metadata-artwork"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -118,8 +128,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-process-acquisition"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -127,8 +137,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-scrobble-discovery-account-link"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",
@@ -136,8 +146,8 @@ dependencies = [
 
 [[package]]
 name = "hearthsound-plugin-verification"
-version = "0.4.0"
-source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.4.0#51914a810a5d3daf593614e98b3e690d4cc08fff"
+version = "0.5.1"
+source = "git+https://github.com/hearthsound/plugin-sdk?tag=v0.5.1#c94f4c11f92f1ea5f3354d94986df1ec39f96908"
 dependencies = [
  "hearthsound-plugin-bindings",
  "wit-bindgen",

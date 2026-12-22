@@ -2,13 +2,19 @@
   "manifestVersion": 1,
   "id": "app.hearthsound.listenbrainz",
   "name": "ListenBrainz",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Submit listens and love/hate feedback to ListenBrainz, link a listener's account with a user token, and suggest music from ListenBrainz recommendations and generated playlists.",
   "authors": ["Hearthsound contributors"],
   "license": "MIT OR Apache-2.0",
   "homepage": "https://github.com/hearthsound/plugin-listenbrainz",
-  "api": "hearthsound:plugin@0.4.0",
+  "api": "hearthsound:plugin@0.5.0",
+  "minServerVersion": "0.2.0",
   "provides": ["scrobble", "discovery"],
+  "generatedPlaylists": {
+    "frequencies": ["daily", "weekly"],
+    "default": "daily",
+    "timePrecision": "hour"
+  },
   "permissions": {
     "http": {
       "hosts": [
