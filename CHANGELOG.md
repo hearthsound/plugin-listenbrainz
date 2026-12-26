@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Similar tracks look up a song's canonical MusicBrainz recording id through
+  the anonymous ACR lookup (after stripping featured artists and edition
+  suffixes from the title) and query the larger top-n-listeners similarity
+  dataset; the seed's own recording id is tried as a fallback.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

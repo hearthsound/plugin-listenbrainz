@@ -20,8 +20,7 @@ pub const SIMILAR_ARTISTS_ALGORITHM: &str =
     "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
 
 /// Sessions-based algorithm used for recording similarity.
-pub const SIMILAR_RECORDINGS_ALGORITHM: &str =
-    "session_based_days_180_session_300_contribution_5_threshold_15_limit_50_skip_30";
+pub const SIMILAR_RECORDINGS_ALGORITHM: &str = "session_based_days_7500_session_300_contribution_5_threshold_15_limit_50_skip_30_top_n_listeners_1000";
 
 /// Returns whether `value` is an absolute `http` or `https` URL.
 ///

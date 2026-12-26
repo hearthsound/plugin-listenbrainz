@@ -36,7 +36,7 @@ Then validate the manifest and the component:
 hsplugin check
 ```
 
-It prints `ok: app.hearthsound.listenbrainz 0.4.0 (provides scrobble,
+It prints `ok: app.hearthsound.listenbrainz 0.5.0 (provides scrobble,
 discovery)` on success.
 
 Finally, build the archive you install on a server:
@@ -45,7 +45,7 @@ Finally, build the archive you install on a server:
 hsplugin pack --out-dir dist
 ```
 
-`dist/app.hearthsound.listenbrainz-0.4.0.hsplugin` contains the manifest and the
+`dist/app.hearthsound.listenbrainz-0.5.0.hsplugin` contains the manifest and the
 component.
 
 ## Tests

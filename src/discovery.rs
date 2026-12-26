@@ -105,6 +105,121 @@ pub(crate) fn similar_recordings_url(labs_base: &str, mbid: &str) -> String {
     url::endpoint(labs_base, &path)
 }
 
+/// Builds the labs URL that looks up a recording's canonical MusicBrainz id.
+///
+/// # Parameters
+///
+/// - `labs_base`: the configured labs base URL.
+/// - `artist`: the artist credit name.
+/// - `title`: the cleaned recording title.
+///
+/// # Returns
+///
+/// The absolute URL of the ACR lookup endpoint, with both parameters
+/// percent-encoded.
+pub(crate) fn acr_lookup_url(labs_base: &str, artist: &str, title: &str) -> String {
+    let path = format!(
+        "acr-lookup/json?artist_credit_name={}&recording_name={}",
+        url::encode_component(artist),
+        url::encode_component(title)
+    );
+    url::endpoint(labs_base, &path)
+}
+
+/// Removes featured-artist and edition details from a title.
+///
+/// The labs lookup matches titles strictly, so `Numb (Remastered)` and
+/// `Money Trees (feat. Jay Rock)` are folded to `Numb` and `Money Trees`
+/// before the lookup. Brackets that name a featured artist or an edition, a
+/// trailing edition segment after a dash, and a trailing featured-artist credit
+/// are dropped.
+///
+/// # Parameters
+///
+/// - `text`: the track title.
+///
+/// # Returns
+///
+/// The trimmed title without featured or edition details.
+fn clean_title(text: &str) -> String {
+    let mut stripped = String::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    while let Some((_, ch)) = chars.next() {
+        let close = match ch {
+            '(' => Some(')'),
+            '[' => Some(']'),
+            _ => None,
+        };
+        if let Some(close) = close {
+            let content_start = chars.peek().map_or(text.len(), |(index, _)| *index);
+            if let Some(offset) = text[content_start..].find(close) {
+                let end = content_start + offset;
+                if is_ignorable_bracket(&text[content_start..end]) {
+                    while let Some(&(_, next)) = chars.peek() {
+                        chars.next();
+                        if next == close {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+        stripped.push(ch);
+    }
+    if let Some(position) = stripped.rfind(" - ")
+        && contains_edition_word(&stripped[position + 3..])
+    {
+        stripped.truncate(position);
+    }
+    let lower = stripped.to_ascii_lowercase();
+    let mut cut: Option<usize> = None;
+    for marker in [" featuring ", " feat. ", " feat ", " ft. ", " ft "] {
+        if let Some(position) = lower.find(marker) {
+            cut = Some(cut.map_or(position, |current| current.min(position)));
+        }
+    }
+    if let Some(position) = cut {
+        stripped.truncate(position);
+    }
+    stripped.trim().to_owned()
+}
+
+/// Reports whether bracket content names a featured artist or an edition.
+fn is_ignorable_bracket(content: &str) -> bool {
+    starts_with_credit_word(content) || contains_edition_word(content)
+}
+
+/// Reports whether text starts with a featured-artist word.
+fn starts_with_credit_word(content: &str) -> bool {
+    let lower = content.trim().to_ascii_lowercase();
+    for word in ["featuring", "feat", "ft", "with"] {
+        if let Some(rest) = lower.strip_prefix(word)
+            && (rest.is_empty() || rest.starts_with([' ', '.', ',', ':', ';', '-', '(', '[']))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Reports whether text names an edition.
+fn contains_edition_word(text: &str) -> bool {
+    let folded = text.to_ascii_lowercase();
+    [
+        "remaster",
+        "deluxe",
+        "edition",
+        "anniversary",
+        "mono",
+        "stereo",
+        "expanded",
+        "bonus",
+    ]
+    .iter()
+    .any(|word| folded.contains(word))
+}
+
 /// Asks the labs similarity dataset for artists similar to a seed.
 ///
 /// # Parameters
@@ -138,6 +253,11 @@ pub(crate) fn similar_artists(
 
 /// Asks the labs similarity dataset for tracks similar to a seed.
 ///
+/// The dataset answers only for one canonical recording id per song, so the
+/// seed's title and first artist are first looked up through the anonymous ACR
+/// lookup to find that id. When the lookup has no id or the dataset answers no
+/// rows, the seed's own `mb-recording` id is tried when it differs.
+///
 /// # Parameters
 ///
 /// - `labs_base`: the configured labs base URL.
@@ -146,8 +266,8 @@ pub(crate) fn similar_artists(
 ///
 /// # Returns
 ///
-/// The similar tracks in the dataset's order. An empty list means the seed
-/// carries no MusicBrainz recording id or the dataset knows nothing similar.
+/// The similar tracks in the dataset's order. An empty list means no id could
+/// be resolved or the dataset knows nothing similar.
 ///
 /// # Errors
 ///
@@ -157,13 +277,33 @@ pub(crate) fn similar_tracks(
     seed: &TrackSeed,
     limit: u32,
 ) -> Result<Vec<SuggestedTrack>, ProviderError> {
-    let Some(mbid) = id_value(&seed.ids, "mb-recording") else {
+    let own_mbid = id_value(&seed.ids, "mb-recording").map(str::to_owned);
+    let artist = seed.artists.first().map(String::as_str).unwrap_or("");
+    let title = clean_title(&seed.title);
+    let mut canonical: Option<String> = None;
+    if !artist.is_empty() && !title.is_empty() {
+        let rows: Vec<lb::AcrLookup> =
+            crate::api::get_absolute(&acr_lookup_url(labs_base, artist, &title))?;
+        canonical = rows
+            .into_iter()
+            .find_map(|row| row.recording_mbid.filter(|value| !value.is_empty()));
+    }
+    if let Some(mbid) = canonical.as_deref() {
+        let rows: Vec<lb::SimilarRecording> =
+            crate::api::get_absolute(&similar_recordings_url(labs_base, mbid))?;
+        let tracks = suggested_tracks_from_similar(&rows, limit);
+        if !tracks.is_empty() {
+            return Ok(tracks);
+        }
+    }
+    let Some(own) = own_mbid else {
         return Ok(Vec::new());
     };
-
+    if canonical.as_deref() == Some(own.as_str()) {
+        return Ok(Vec::new());
+    }
     let rows: Vec<lb::SimilarRecording> =
-        crate::api::get_absolute(&similar_recordings_url(labs_base, mbid))?;
-
+        crate::api::get_absolute(&similar_recordings_url(labs_base, &own))?;
     Ok(suggested_tracks_from_similar(&rows, limit))
 }
 
@@ -878,15 +1018,10 @@ mod tests {
     }
 
     #[test]
-    fn a_seed_without_ids_answers_nothing() {
+    fn a_seed_without_ids_answers_nothing_for_artists_and_popularity() {
         let client = unqueried_client();
         let artist = ArtistSeed {
             name: "Radiohead".to_string(),
-            ids: Vec::new(),
-        };
-        let track = TrackSeed {
-            title: "Creep".to_string(),
-            artists: vec!["Radiohead".to_string()],
             ids: Vec::new(),
         };
 
@@ -895,12 +1030,54 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        assert!(artist_top_tracks(&client, &artist, 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_track_without_artist_or_title_answers_nothing() {
+        let track = TrackSeed {
+            title: String::new(),
+            artists: Vec::new(),
+            ids: Vec::new(),
+        };
+
         assert!(
             similar_tracks("https://labs.example.test", &track, 10)
                 .unwrap()
                 .is_empty()
         );
-        assert!(artist_top_tracks(&client, &artist, 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn acr_lookup_reads_the_canonical_recording_id() {
+        let rows: Vec<lb::AcrLookup> =
+            serde_json::from_str(r#"[{"recording_mbid":"2d06f1ff-41e5-4e53-913a-c670b99c9d1e"}]"#)
+                .unwrap();
+
+        assert_eq!(
+            rows[0].recording_mbid.as_deref(),
+            Some("2d06f1ff-41e5-4e53-913a-c670b99c9d1e")
+        );
+    }
+
+    #[test]
+    fn titles_are_cleaned_before_the_lookup() {
+        assert_eq!(clean_title("Numb (Remastered)"), "Numb");
+        assert_eq!(clean_title("Money Trees (feat. Jay Rock)"), "Money Trees");
+        assert_eq!(clean_title("Money Trees feat. Jay Rock"), "Money Trees");
+        assert_eq!(
+            clean_title("Come Together - Remastered 2009"),
+            "Come Together"
+        );
+        assert_eq!(clean_title("Song (Live)"), "Song (Live)");
+    }
+
+    #[test]
+    fn the_acr_lookup_url_encodes_artist_and_title() {
+        assert_eq!(
+            acr_lookup_url("https://labs.example.test/", "Yeah Yeah Yeahs", "Maps"),
+            "https://labs.example.test/acr-lookup/json?artist_credit_name=Yeah%20Yeah%20Yeahs&recording_name=Maps"
+        );
     }
 
     #[test]

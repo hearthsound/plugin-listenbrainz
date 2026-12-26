@@ -185,6 +185,14 @@ pub(crate) struct SimilarArtist {
     pub(crate) score: Option<f64>,
 }
 
+/// One row of the labs `acr-lookup` answer.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct AcrLookup {
+    /// The canonical MusicBrainz recording id matched by artist and title.
+    #[serde(default)]
+    pub(crate) recording_mbid: Option<String>,
+}
+
 /// One row of the labs `similar-recordings` dataset.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SimilarRecording {
