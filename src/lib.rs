@@ -295,6 +295,32 @@ impl DiscoveryGuest for ListenBrainzPlugin {
         discovery::artist_top_tracks(&client, &artist, limit)
     }
 
+    fn genre_top_tracks(
+        _user: Option<UserContext>,
+        genre: String,
+        limit: u32,
+    ) -> Result<Vec<SuggestedTrack>, ProviderError> {
+        let base = base_url()?;
+        let client = api::Client {
+            base_url: &base,
+            token: None,
+        };
+        discovery::genre_top_tracks(&client, &genre, limit)
+    }
+
+    fn genre_top_artists(
+        _user: Option<UserContext>,
+        genre: String,
+        limit: u32,
+    ) -> Result<Vec<SuggestedArtist>, ProviderError> {
+        let base = base_url()?;
+        let client = api::Client {
+            base_url: &base,
+            token: None,
+        };
+        discovery::genre_top_artists(&client, &genre, limit)
+    }
+
     fn recommended_tracks(
         user: UserContext,
         limit: u32,

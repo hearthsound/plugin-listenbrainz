@@ -1,0 +1,63 @@
+{
+  "11111111-1111-4111-8111-111111111111": {
+    "recording": {
+      "length": 200000,
+      "name": "Alpha"
+    },
+    "artist": {
+      "name": "Artist One feat. Artist Two",
+      "artists": [
+        {
+          "artist_mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "join_phrase": " feat. ",
+          "name": "Artist One"
+        },
+        {
+          "artist_mbid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "join_phrase": "",
+          "name": "Artist Two"
+        }
+      ]
+    },
+    "release": {
+      "name": "Album A"
+    }
+  },
+  "22222222-2222-4222-8222-222222222222": {
+    "recording": {
+      "length": 100000,
+      "name": "Beta"
+    },
+    "artist": {
+      "name": "Artist Two",
+      "artists": [
+        {
+          "artist_mbid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "name": "Artist Two"
+        }
+      ]
+    },
+    "release": {
+      "name": "Album B"
+    }
+  },
+  "33333333-3333-4333-8333-333333333333": {
+    "recording": {
+      "length": 300000,
+      "name": "Gamma"
+    },
+    "artist": {
+      "name": "Artist One and Artist Three",
+      "artists": [
+        {
+          "artist_mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "name": "Artist One"
+        },
+        {
+          "artist_mbid": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "name": "Artist Three"
+        }
+      ]
+    }
+  }
+}

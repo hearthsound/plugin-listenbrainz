@@ -211,6 +211,158 @@ pub(crate) fn artist_top_tracks(
     Ok(suggested_tracks_from_popular(&rows, limit))
 }
 
+/// Builds the API path that asks for recordings tagged with a genre.
+///
+/// # Parameters
+///
+/// - `genre`: the lowercase genre or tag name.
+/// - `count`: most rows to ask for.
+///
+/// # Returns
+///
+/// The path relative to the API base URL.
+pub(crate) fn tag_recordings_path(genre: &str, count: u32) -> String {
+    format!(
+        "1/lb-radio/tags?tag={}&operator=or&pop_begin=0&pop_end=100&count={count}",
+        url::encode_component(genre)
+    )
+}
+
+/// Ranks tag rows by tag count and keeps the rows that name a recording.
+///
+/// # Parameters
+///
+/// - `rows`: the tag endpoint rows.
+/// - `limit`: maximum number of rows.
+///
+/// # Returns
+///
+/// One recommendation per row, highest `tag_count` first with ties in the
+/// endpoint's order, duplicate recording ids removed, truncated to `limit`.
+pub(crate) fn ranked_tag_recordings(rows: &[lb::TagRecording], limit: u32) -> Vec<lb::ScoredMbid> {
+    let mut ranked: Vec<(&str, u32)> = rows
+        .iter()
+        .filter_map(|row| {
+            let mbid = row
+                .recording_mbid
+                .as_deref()
+                .filter(|mbid| !mbid.is_empty())?;
+            Some((mbid, row.tag_count.unwrap_or(0)))
+        })
+        .collect();
+    ranked.sort_by_key(|row| std::cmp::Reverse(row.1));
+
+    let mut seen = std::collections::HashSet::new();
+    ranked
+        .into_iter()
+        .filter(|(mbid, _)| seen.insert(*mbid))
+        .take(limit as usize)
+        .map(|(mbid, _)| lb::ScoredMbid {
+            recording_mbid: mbid.to_string(),
+            score: None,
+        })
+        .collect()
+}
+
+/// Fetches metadata for a list of recording ids in batches.
+///
+/// # Parameters
+///
+/// - `client`: the API client.
+/// - `mbids`: the recording ids.
+///
+/// # Returns
+///
+/// The merged metadata answer.
+///
+/// # Errors
+///
+/// Returns the provider error of the first failed lookup.
+fn recording_metadata(client: &Client<'_>, mbids: &[&str]) -> Result<lb::Metadata, ProviderError> {
+    let mut metadata = lb::Metadata::new();
+    for batch in mbids.chunks(METADATA_BATCH) {
+        let body = serde_json::json!({
+            "recording_mbids": batch,
+            "inc": METADATA_INC,
+        });
+        let part: lb::Metadata = client.post("1/metadata/recording/", &body)?;
+        metadata.extend(part);
+    }
+    Ok(metadata)
+}
+
+/// Asks ListenBrainz for recordings most tagged with a genre.
+///
+/// # Parameters
+///
+/// - `client`: the API client; no token is needed.
+/// - `genre`: the lowercase genre or tag name.
+/// - `limit`: maximum number of tracks to return.
+///
+/// # Returns
+///
+/// Suggested tracks ordered by tag count descending, named from the recording
+/// metadata. Rows without metadata or an artist credit are dropped.
+///
+/// # Errors
+///
+/// Returns the provider error of a failed request.
+pub(crate) fn genre_top_tracks(
+    client: &Client<'_>,
+    genre: &str,
+    limit: u32,
+) -> Result<Vec<SuggestedTrack>, ProviderError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let count = limit.min(MAX_RECOMMENDATIONS);
+    let rows: Vec<lb::TagRecording> = client.get(&tag_recordings_path(genre, count))?;
+    let ranked = ranked_tag_recordings(&rows, count);
+    let mbids: Vec<&str> = ranked
+        .iter()
+        .map(|row| row.recording_mbid.as_str())
+        .collect();
+    let metadata = recording_metadata(client, &mbids)?;
+
+    Ok(suggested_tracks_from_metadata(&ranked, &metadata, limit))
+}
+
+/// Asks ListenBrainz for artists most tagged with a genre.
+///
+/// # Parameters
+///
+/// - `client`: the API client; no token is needed.
+/// - `genre`: the lowercase genre or tag name.
+/// - `limit`: maximum number of artists to return.
+///
+/// # Returns
+///
+/// Distinct credited artists in order of first appearance across the ranked
+/// recordings, truncated to `limit`.
+///
+/// # Errors
+///
+/// Returns the provider error of a failed request.
+pub(crate) fn genre_top_artists(
+    client: &Client<'_>,
+    genre: &str,
+    limit: u32,
+) -> Result<Vec<SuggestedArtist>, ProviderError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<lb::TagRecording> =
+        client.get(&tag_recordings_path(genre, MAX_RECOMMENDATIONS))?;
+    let ranked = ranked_tag_recordings(&rows, MAX_RECOMMENDATIONS);
+    let mbids: Vec<&str> = ranked
+        .iter()
+        .map(|row| row.recording_mbid.as_str())
+        .collect();
+    let metadata = recording_metadata(client, &mbids)?;
+
+    Ok(suggested_artists_from_metadata(&ranked, &metadata, limit))
+}
+
 /// Reads the user's collaborative-filtering recommendations, with names.
 ///
 /// # Parameters
@@ -243,19 +395,13 @@ pub(crate) fn recommended_tracks(
         return Ok(Vec::new());
     };
 
-    let mut metadata = lb::Metadata::new();
-    for batch in answer.payload.mbids.chunks(METADATA_BATCH) {
-        let mbids: Vec<&str> = batch
-            .iter()
-            .map(|row| row.recording_mbid.as_str())
-            .collect();
-        let body = serde_json::json!({
-            "recording_mbids": mbids,
-            "inc": METADATA_INC,
-        });
-        let part: lb::Metadata = client.post("1/metadata/recording/", &body)?;
-        metadata.extend(part);
-    }
+    let mbids: Vec<&str> = answer
+        .payload
+        .mbids
+        .iter()
+        .map(|row| row.recording_mbid.as_str())
+        .collect();
+    let metadata = recording_metadata(client, &mbids)?;
 
     Ok(suggested_tracks_from_metadata(
         &answer.payload.mbids,
@@ -479,6 +625,63 @@ pub(crate) fn suggested_tracks_from_metadata(
         .collect()
 }
 
+/// Collects distinct artists from the metadata of ranked recordings.
+///
+/// # Parameters
+///
+/// - `recordings`: recording ids in rank order.
+/// - `metadata`: the metadata lookup answer, keyed by recording mbid.
+/// - `limit`: maximum number of artists.
+///
+/// # Returns
+///
+/// Distinct credited artists in order of first appearance, each carrying its
+/// MusicBrainz artist id, truncated to `limit`. Artists without an id or name
+/// are skipped.
+pub(crate) fn suggested_artists_from_metadata(
+    recordings: &[lb::ScoredMbid],
+    metadata: &lb::Metadata,
+    limit: u32,
+) -> Vec<SuggestedArtist> {
+    let mut seen = std::collections::HashSet::new();
+    let mut artists = Vec::new();
+    for recording in recordings {
+        if artists.len() >= limit as usize {
+            break;
+        }
+        let Some(entry) = metadata.get(&recording.recording_mbid) else {
+            continue;
+        };
+        let Some(credit) = entry.artist.as_ref() else {
+            continue;
+        };
+        for credited in &credit.artists {
+            let Some(name) = credited.name.as_deref().filter(|name| !name.is_empty()) else {
+                continue;
+            };
+            let Some(mbid) = credited
+                .artist_mbid
+                .as_deref()
+                .filter(|mbid| !mbid.is_empty())
+            else {
+                continue;
+            };
+            if !seen.insert(mbid) {
+                continue;
+            }
+            artists.push(SuggestedArtist {
+                name: name.to_string(),
+                ids: vec![pair("mb-artist", mbid)],
+                score: None,
+            });
+            if artists.len() >= limit as usize {
+                break;
+            }
+        }
+    }
+    artists
+}
+
 /// Derives the stable reference of a generated playlist.
 ///
 /// # Parameters
@@ -657,6 +860,8 @@ mod tests {
             "top_recordings" => include_str!("fixtures/top_recordings.json"),
             "recommendation" => include_str!("fixtures/recommendation.json"),
             "metadata_recording" => include_str!("fixtures/metadata_recording.json"),
+            "metadata_tag" => include_str!("fixtures/metadata_tag.json"),
+            "tag_recordings" => include_str!("fixtures/tag_recordings.json"),
             "createdfor" => include_str!("fixtures/createdfor.json"),
             "playlist" => include_str!("fixtures/playlist.json"),
             other => panic!("unknown fixture {other}"),
@@ -884,6 +1089,99 @@ mod tests {
             "3c525387-0f7e-47e4-a731-64ce87819717"
         );
         assert_eq!(tracks[1].artists, vec!["Nils Frahm".to_string()]);
+    }
+
+    #[test]
+    fn the_tag_url_asks_for_ranked_recordings_in_the_requested_genre() {
+        assert_eq!(
+            url::endpoint(
+                "https://api.listenbrainz.org",
+                &tag_recordings_path("r&b", 25)
+            ),
+            "https://api.listenbrainz.org/1/lb-radio/tags?tag=r%26b&operator=or&pop_begin=0&pop_end=100&count=25"
+        );
+    }
+
+    #[test]
+    fn tag_recordings_rank_by_tag_count_and_drop_missing_or_duplicate_ids() {
+        let rows: Vec<lb::TagRecording> = fixture("tag_recordings");
+        let ranked = ranked_tag_recordings(&rows, 10);
+
+        assert_eq!(
+            ranked
+                .iter()
+                .map(|row| row.recording_mbid.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "11111111-1111-4111-8111-111111111111",
+                "33333333-3333-4333-8333-333333333333",
+                "22222222-2222-4222-8222-222222222222",
+            ]
+        );
+        assert_eq!(ranked_tag_recordings(&rows, 2).len(), 2);
+    }
+
+    #[test]
+    fn genre_top_tracks_follow_tag_count_order_and_metadata() {
+        let rows: Vec<lb::TagRecording> = fixture("tag_recordings");
+        let ranked = ranked_tag_recordings(&rows, 10);
+        let metadata: lb::Metadata = fixture("metadata_tag");
+        let tracks = suggested_tracks_from_metadata(&ranked, &metadata, 10);
+
+        assert_eq!(
+            tracks
+                .iter()
+                .map(|track| track.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Alpha", "Gamma", "Beta"]
+        );
+        assert_eq!(tracks[0].artists, vec!["Artist One", "Artist Two"]);
+        assert_eq!(tracks[0].album.as_deref(), Some("Album A"));
+        assert_eq!(tracks[0].score, None);
+        assert_eq!(tracks[0].ids[0].namespace, "mb-recording");
+        assert_eq!(
+            tracks[0].ids[0].value,
+            "11111111-1111-4111-8111-111111111111"
+        );
+    }
+
+    #[test]
+    fn genre_top_artists_are_distinct_in_order_of_first_appearance() {
+        let rows: Vec<lb::TagRecording> = fixture("tag_recordings");
+        let ranked = ranked_tag_recordings(&rows, 10);
+        let metadata: lb::Metadata = fixture("metadata_tag");
+        let artists = suggested_artists_from_metadata(&ranked, &metadata, 10);
+
+        assert_eq!(
+            artists
+                .iter()
+                .map(|artist| artist.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Artist One", "Artist Two", "Artist Three"]
+        );
+        assert_eq!(
+            artists
+                .iter()
+                .map(|artist| artist.ids[0].value.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            ]
+        );
+        assert_eq!(
+            suggested_artists_from_metadata(&ranked, &metadata, 2).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn genre_queries_with_a_zero_limit_send_nothing() {
+        let client = unqueried_client();
+
+        assert!(genre_top_tracks(&client, "rock", 0).unwrap().is_empty());
+        assert!(genre_top_artists(&client, "rock", 0).unwrap().is_empty());
     }
 
     #[test]

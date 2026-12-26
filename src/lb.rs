@@ -208,6 +208,17 @@ pub(crate) struct SimilarRecording {
     pub(crate) score: Option<f64>,
 }
 
+/// One row of `GET /1/lb-radio/tags`.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct TagRecording {
+    /// MusicBrainz recording id.
+    #[serde(default)]
+    pub(crate) recording_mbid: Option<String>,
+    /// How many times the recording is tagged with the requested tag.
+    #[serde(default)]
+    pub(crate) tag_count: Option<u32>,
+}
+
 /// One row of `GET /1/popularity/top-recordings-for-artist/{mbid}`.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct PopularRecording {
